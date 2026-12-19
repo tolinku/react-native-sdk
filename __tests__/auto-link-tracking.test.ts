@@ -48,7 +48,7 @@ describe('automatic link reporting', () => {
 
   it('reports nothing when the app has not asked for it', async () => {
     initialUrl = 'https://links.example.com/merchant/abc';
-    Tolinku.init({ apiKey: 'tolk_pub_k' });
+    Tolinku.init({ apiKey: 'tolk_pub_k', sendHello: false });
     await Promise.resolve();
     expect(linkingListeners).toHaveLength(0);
     expect(Tolinku.trackLinkOpen).not.toHaveBeenCalled();
@@ -56,20 +56,20 @@ describe('automatic link reporting', () => {
 
   it('reports nothing when the flag is explicitly false', async () => {
     initialUrl = 'https://links.example.com/merchant/abc';
-    Tolinku.init({ apiKey: 'tolk_pub_k', autoTrackLinkOpens: false });
+    Tolinku.init({ apiKey: 'tolk_pub_k', sendHello: false, autoTrackLinkOpens: false });
     await Promise.resolve();
     expect(Tolinku.trackLinkOpen).not.toHaveBeenCalled();
   });
 
   it('reports the link that launched the app', async () => {
     initialUrl = 'https://links.example.com/merchant/abc';
-    Tolinku.init({ apiKey: 'tolk_pub_k', autoTrackLinkOpens: true });
+    Tolinku.init({ apiKey: 'tolk_pub_k', sendHello: false, autoTrackLinkOpens: true });
     await new Promise(r => setImmediate(r));
     expect(Tolinku.trackLinkOpen).toHaveBeenCalledWith('https://links.example.com/merchant/abc');
   });
 
   it('reports a link tapped while the app was already running', async () => {
-    Tolinku.init({ apiKey: 'tolk_pub_k', autoTrackLinkOpens: true });
+    Tolinku.init({ apiKey: 'tolk_pub_k', sendHello: false, autoTrackLinkOpens: true });
     await new Promise(r => setImmediate(r));
     expect(linkingListeners).toHaveLength(1);
     linkingListeners[0]!({ url: 'https://links.example.com/promo/xyz' });
@@ -78,7 +78,7 @@ describe('automatic link reporting', () => {
 
   it('says nothing when the app was not launched by a link', async () => {
     initialUrl = null;
-    Tolinku.init({ apiKey: 'tolk_pub_k', autoTrackLinkOpens: true });
+    Tolinku.init({ apiKey: 'tolk_pub_k', sendHello: false, autoTrackLinkOpens: true });
     await new Promise(r => setImmediate(r));
     expect(Tolinku.trackLinkOpen).not.toHaveBeenCalled();
   });
@@ -86,12 +86,12 @@ describe('automatic link reporting', () => {
   it('survives a launch URL that cannot be read', async () => {
     const { Linking } = jest.requireMock('react-native');
     Linking.getInitialURL.mockRejectedValueOnce(new Error('no'));
-    expect(() => Tolinku.init({ apiKey: 'tolk_pub_k', autoTrackLinkOpens: true })).not.toThrow();
+    expect(() => Tolinku.init({ apiKey: 'tolk_pub_k', sendHello: false, autoTrackLinkOpens: true })).not.toThrow();
     await new Promise(r => setImmediate(r));
   });
 
   it('takes the listener back down on destroy', async () => {
-    Tolinku.init({ apiKey: 'tolk_pub_k', autoTrackLinkOpens: true });
+    Tolinku.init({ apiKey: 'tolk_pub_k', sendHello: false, autoTrackLinkOpens: true });
     await new Promise(r => setImmediate(r));
     await Tolinku.destroy();
     // Left attached, a reconfigured SDK would report every link twice.

@@ -18,19 +18,26 @@ const CLAIMED_KEY = 'tolinku_deferred_claimed';
 export class Deferred {
   constructor(private client: HttpClient) {}
 
-  /** Claim a deferred deep link by referrer token (from Play Store referrer or clipboard) */
+  /**
+   * Claim a deferred deep link by referrer token (from Play Store referrer or clipboard).
+   *
+   * Sent with your API key, so `appspaceId` is optional: the server takes the
+   * key's Appspace. Pass it only if you already do; it must match the key's
+   * Appspace.
+   */
   async claimByToken(token: string, appspaceId?: string): Promise<DeferredLink | null> {
     if (!token || !token.trim()) {
       throw new Error('Tolinku: token is required and must not be blank for claimByToken.');
     }
 
     try {
-      // appspaceId narrows what the token may claim, never widens it, and it is
-      // what lets a failed claim be attributed: the default host resolves to no
-      // Appspace, so without it a miss belongs to nobody and goes uncounted.
-      return await this.client.getPublic<DeferredLink>('/v1/api/deferred/claim', {
+      // The key tells the server which Appspace this is, so a failed claim is
+      // attributed even without appspace_id. A given id narrows what the token
+      // may claim, never widens it.
+      const id = blankToUndefined(appspaceId);
+      return await this.client.get<DeferredLink>('/v1/api/deferred/claim', {
         token,
-        ...(appspaceId ? { appspace_id: appspaceId } : {}),
+        ...(id ? { appspace_id: id } : {}),
       });
     } catch (err) {
       debugWarn(`Deferred claimByToken failed: ${(err as Error).message}`);
@@ -53,17 +60,17 @@ export class Deferred {
    * package deliberately does not bundle. Pass `referrerProvider`, or install a
    * supported referrer package and it is used automatically. Without either,
    * Android falls back to signal matching.
+   *
+   * `appspaceId` is optional: the claim is sent with your API key and the
+   * server takes the key's Appspace. Code that passes it keeps working, as long
+   * as it is the key's Appspace. A blank one is treated as not given.
    */
   async claimDeferredLink(options: {
-    appspaceId: string;
+    appspaceId?: string;
     referrerProvider?: ReferrerProvider;
     /** Claim again even if an attempt was already recorded. For tests. */
     force?: boolean;
-  }): Promise<DeferredLink | null> {
-    if (!options.appspaceId || !options.appspaceId.trim()) {
-      throw new Error('Tolinku: appspaceId is required and must not be blank for claimDeferredLink.');
-    }
-
+  } = {}): Promise<DeferredLink | null> {
     if (!options.force && (await this.alreadyAttempted())) return null;
 
     const token = await getInstallReferrerToken(options.referrerProvider);
@@ -102,11 +109,13 @@ export class Deferred {
     }
   }
 
-  /** Claim a deferred deep link by device signal matching */
-  async claimBySignals(options: ClaimBySignalsOptions): Promise<DeferredLink | null> {
-    if (!options.appspaceId || !options.appspaceId.trim()) {
-      throw new Error('Tolinku: appspaceId is required and must not be blank for claimBySignals.');
-    }
+  /**
+   * Claim a deferred deep link by device signal matching.
+   *
+   * Sent with your API key, so `appspaceId` is optional (see
+   * {@link ClaimBySignalsOptions.appspaceId}). A blank one is treated as not given.
+   */
+  async claimBySignals(options: ClaimBySignalsOptions = {}): Promise<DeferredLink | null> {
     return (await this.attemptSignals(options)).link;
   }
 
@@ -136,8 +145,9 @@ export class Deferred {
           : undefined) ||
         'en';
 
-      const link = await this.client.postPublic<DeferredLink>('/v1/api/deferred/claim-by-signals', {
-        appspace_id: options.appspaceId,
+      const appspaceId = blankToUndefined(options.appspaceId);
+      const link = await this.client.post<DeferredLink>('/v1/api/deferred/claim-by-signals', {
+        ...(appspaceId ? { appspace_id: appspaceId } : {}),
         timezone: resolvedTimezone,
         language: resolvedLanguage,
         screen_width: override(options.screenWidth) || width,
@@ -150,8 +160,8 @@ export class Deferred {
     } catch (err) {
       // A 404 is the ordinary "nothing waiting for this device" outcome. Anything
       // else is a configuration problem the integrator has to see: in particular a
-      // 403 means appspaceId is wrong, and silently returning null there turns a
-      // one-line fix into days of debugging.
+      // 403 means appspaceId is not the API key's Appspace, and silently returning
+      // null there turns a one-line fix into days of debugging.
       const status = (err as { statusCode?: number; status?: number })?.statusCode
         ?? (err as { status?: number })?.status;
       if (status === 404) {
@@ -162,9 +172,10 @@ export class Deferred {
       }
       if (status === 403) {
         console.warn(
-          '[Tolinku] claimBySignals failed with HTTP 403. Check that appspaceId is your ' +
-          'Appspace ID (copy it from the dashboard under Settings), not your subdomain ' +
-          `or slug. ${(err as Error).message}`,
+          '[Tolinku] claimBySignals failed with HTTP 403. If you pass appspaceId, check ' +
+          'that it is the Appspace ID of your API key (copy it from the dashboard under ' +
+          'Settings), not your subdomain or slug, or leave it out: the key is enough. ' +
+          (err as Error).message,
         );
         return { link: null, settled: false };
       }
@@ -172,6 +183,13 @@ export class Deferred {
       return { link: null, settled: false };
     }
   }
+}
+
+/** An Appspace ID the caller actually supplied: blank counts as not given. */
+function blankToUndefined(value: string | undefined): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
 }
 
 /**

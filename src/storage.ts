@@ -8,6 +8,7 @@ const LAST_SHOWN_BASE_KEY = 'tolinku_message_last_shown';
 let keyPrefix = BASE_KEY;
 let impressionsKeyPrefix = IMPRESSIONS_BASE_KEY;
 let lastShownKeyPrefix = LAST_SHOWN_BASE_KEY;
+let currentHash: string | null = null;
 
 /**
  * Set the storage namespace based on the API key.
@@ -16,9 +17,18 @@ let lastShownKeyPrefix = LAST_SHOWN_BASE_KEY;
  */
 export function setStorageNamespace(apiKey: string): void {
   const hash = simpleHash(apiKey);
+  currentHash = hash;
   keyPrefix = `tolinku_${hash}_message_dismissed`;
   impressionsKeyPrefix = `tolinku_${hash}_message_impressions`;
   lastShownKeyPrefix = `tolinku_${hash}_message_last_shown`;
+}
+
+/**
+ * A storage key for `name`, namespaced by the API key the SDK was configured
+ * with (`tolinku_<hash>_<name>`), or `tolinku_<name>` before configuration.
+ */
+export function namespacedKey(name: string): string {
+  return currentHash ? `tolinku_${currentHash}_${name}` : `tolinku_${name}`;
 }
 
 /** Reset to the default (un-namespaced) key. Used during destroy(). */
@@ -26,6 +36,7 @@ export function resetStorageNamespace(): void {
   keyPrefix = BASE_KEY;
   impressionsKeyPrefix = IMPRESSIONS_BASE_KEY;
   lastShownKeyPrefix = LAST_SHOWN_BASE_KEY;
+  currentHash = null;
 }
 
 async function getStore(key: string): Promise<Record<string, string>> {

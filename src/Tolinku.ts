@@ -8,6 +8,7 @@ import { Links } from './links';
 import { validateBaseUrl } from './validation';
 import { setDebugEnabled, debugLog, debugWarn } from './debug';
 import { setStorageNamespace, resetStorageNamespace } from './storage';
+import { sendHello } from './hello';
 import { SDK_VERSION } from './types';
 import type { TolinkuConfig, ResolvedTolinkuConfig, TrackProperties } from './types';
 
@@ -106,6 +107,9 @@ export class Tolinku {
     if (config.autoTrackLinkOpens === true) Tolinku.startAutoLinkTracking();
 
     debugLog(`Tolinku SDK v${SDK_VERSION} initialized (baseUrl=${baseUrl})`);
+
+    // Fire and forget: sendHello never throws, and nothing waits for it.
+    if (config.sendHello !== false) void sendHello(Tolinku.client);
   }
 
   /**

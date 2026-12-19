@@ -113,6 +113,11 @@ export class HttpClient {
     return match ? hostnameOf(match[1]!) : '';
   }
 
+  /** Whether abort() has been called, so a failure caused by it can be told apart from a network one. */
+  get isDestroyed(): boolean {
+    return this.destroyed;
+  }
+
   /** Whether there is a key to send, so callers can skip a call that would only be refused. */
   get hasApiKey(): boolean {
     return typeof this.apiKey === 'string' && this.apiKey.length > 0;

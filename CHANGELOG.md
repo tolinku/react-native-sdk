@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.9.0
+
+### Added
+
+- The SDK checks in with Tolinku once `init` (or `configure`) succeeds, and in
+  a debug build (`__DEV__`) logs one line saying whether the key works:
+  `Tolinku ready: Appspace "Pantry" (publishable key)`, the server's reason
+  when the key is wrong, or that the host could not be reached. A release build
+  sends it once per app version and logs nothing. One attempt with a 10 second
+  limit; it never blocks startup, never throws, and is never billed. Turn it
+  off with `sendHello: false`.
+
+  The app version is read from expo-application or react-native-device-info
+  when either is installed. Without them the check-in goes once per install and
+  once per SDK update.
+
+### Changed
+
+- `appspaceId` is optional on `claimDeferredLink`, `claimBySignals` and
+  `claimByToken`. Deferred claims now send your API key, and the server takes
+  the key's Appspace, so a missing or mistyped Appspace ID no longer fails
+  claims silently. Code that passes it keeps working when it is the key's
+  Appspace; an ID from another Appspace is refused with a 403. A blank
+  `appspaceId` is treated as not given, where it used to throw.
+
 ## 0.8.3
 
 ### Fixed

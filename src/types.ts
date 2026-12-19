@@ -1,5 +1,5 @@
 /** SDK version */
-export const SDK_VERSION = '0.8.3';
+export const SDK_VERSION = '0.9.0';
 
 /** Configuration options for the Tolinku SDK */
 export interface TolinkuConfig {
@@ -25,6 +25,16 @@ export interface TolinkuConfig {
    * just claimed a link, so that one is still reported explicitly.
    */
   autoTrackLinkOpens?: boolean;
+  /**
+   * Check in with Tolinku once the SDK is configured. Defaults to true.
+   *
+   * One small request to `/v1/api/sdk/hello`, never billed. A release build
+   * sends it once per app version; a debug build (`__DEV__`) sends it on every
+   * configure and logs one line saying whether the key works, for example
+   * `Tolinku ready: Appspace "Pantry" (publishable key)`. It never blocks
+   * startup and never throws. Set to false to turn it off entirely.
+   */
+  sendHello?: boolean;
 }
 
 /** Resolved configuration with all defaults applied */
@@ -160,7 +170,12 @@ export interface ResolvedLink {
 
 /** Options for claiming deferred link by signals */
 export interface ClaimBySignalsOptions {
-  appspaceId: string;
+  /**
+   * Optional. The claim is sent with your API key, and the server takes the
+   * key's Appspace, so this can be left out. When given it must be the same
+   * Appspace as the key, or the server refuses the claim (HTTP 403).
+   */
+  appspaceId?: string;
   timezone?: string;
   language?: string;
   screenWidth?: number;

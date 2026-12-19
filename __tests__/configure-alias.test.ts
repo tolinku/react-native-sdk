@@ -20,7 +20,8 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   removeItem: jest.fn(),
 }));
 
-const CONFIG = { apiKey: 'tolk_pub_test_key', baseUrl: 'https://api.test.com' };
+// sendHello: false so these tests make no real request to the made-up host.
+const CONFIG = { apiKey: 'tolk_pub_test_key', baseUrl: 'https://api.test.com', sendHello: false };
 
 describe('configure as an alias for init', () => {
   afterEach(async () => {

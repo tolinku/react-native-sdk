@@ -47,7 +47,8 @@ describe('Ecommerce', () => {
     if (Tolinku.isConfigured()) {
       Tolinku.destroy();
     }
-    Tolinku.init({ apiKey: 'tolk_pub_test_key', baseUrl: 'https://api.test.com' });
+    // sendHello: false keeps the check-in out of the fetch calls counted here.
+    Tolinku.init({ apiKey: 'tolk_pub_test_key', baseUrl: 'https://api.test.com', sendHello: false });
   });
 
   afterEach(async () => {
