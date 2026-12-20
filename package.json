@@ -15,7 +15,9 @@
   "files": [
     "dist",
     "android/build.gradle",
-    "android/src"
+    "android/src",
+    "ios",
+    "tolinku-react-native-sdk.podspec"
   ],
   "scripts": {
     "build": "tsup",

@@ -68,3 +68,41 @@ jobs:
           gradle -p android assembleRelease \
             -PtolinkuReactAndroidVersion=0.88.1 -Pandroid.useAndroidX=true --no-daemon
           rm android/settings.gradle
+
+  # The package ships Objective-C (ios/TolinkuStamp.m, Tolinku Stamp's Paste
+  # button) that every iOS consumer compiles. Built here the way a customer
+  # gets it: the packed package installed into a new app, linked by
+  # autolinking through pod install, and compiled for an iPhone simulator.
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: sdk
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Pack the SDK as npm would publish it
+        working-directory: sdk
+        run: |
+          npm ci
+          npm run build
+          npm pack
+          mv tolinku-react-native-sdk-*.tgz ../sdk.tgz
+      - name: A new React Native app with the SDK in it
+        run: |
+          npx --yes @react-native-community/cli@latest init StampCI --skip-git-init --install-pods false
+          cd StampCI
+          npm install ../sdk.tgz @react-native-async-storage/async-storage
+      - name: Install pods (autolinking must find the SDK's pod)
+        working-directory: StampCI/ios
+        run: |
+          pod install
+          grep -q "tolinku-react-native-sdk" Podfile.lock
+      - name: Build for an iPhone simulator
+        working-directory: StampCI/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace StampCI.xcworkspace -scheme StampCI -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -60

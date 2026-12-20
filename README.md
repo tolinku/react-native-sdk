@@ -36,7 +36,7 @@ yarn add @tolinku/react-native-sdk @react-native-async-storage/async-storage
 
 ### Expo
 
-This SDK is compatible with [Expo](https://expo.dev). No custom native modules are required.
+This SDK is compatible with [Expo](https://expo.dev). Everything but Tolinku Stamp's Paste button is JavaScript; that button needs a development or production build, and simply doesn't render in Expo Go.
 
 ```bash
 npx expo install @tolinku/react-native-sdk @react-native-async-storage/async-storage
@@ -229,6 +229,55 @@ the key's Appspace. Code that still passes `appspaceId` keeps working, as long
 as it is the Appspace ID of that key (not your subdomain or slug; it looks like
 `64f0a1b2c3d4e5f60718`). An ID from a different Appspace is refused.
 
+#### Tolinku Stamp: exact matching on iPhone (iOS 16 and later)
+
+Signal matching is a best guess. With Stamp switched on for your Appspace
+(Standard and up, and the trial), a tap on a store button on a Tolinku page also
+copies a link with a one-time code. After the install, show Apple's Paste
+button: one tap claims the install exactly, and iOS shows no "Allow Paste?" alert
+because the person chose to paste. Exact when the person taps through, best
+guess otherwise.
+
+```tsx
+import { Tolinku, TolinkuStampButton } from '@tolinku/react-native-sdk';
+
+function Welcome() {
+  const [showPaste, setShowPaste] = useState(false);
+
+  const fallBack = async () => {
+    const link = await Tolinku.deferred.claimDeferredLink();
+    if (link) navigateTo(link.deep_link_path);
+  };
+
+  useEffect(() => {
+    Tolinku.deferred.stamp.isLikelyAvailable().then((yes) => {
+      setShowPaste(yes);
+      if (!yes) fallBack();
+    });
+  }, []);
+
+  if (!showPaste) return null;
+  return (
+    <View>
+      <Text>Continue where you left off</Text>
+      <TolinkuStampButton
+        onResult={(r) => ('link' in r && r.link ? navigateTo(r.link.deep_link_path) : fallBack())}
+      />
+      <Button title="Skip" onPress={fallBack} />
+    </View>
+  );
+}
+```
+
+`isLikelyAvailable()` only asks iOS whether the clipboard holds something like a
+link, which doesn't notify the person; nothing reads the clipboard until they tap
+Paste, and the SDK then removes its own link. A match is remembered like any
+deferred claim; a miss isn't, so `claimDeferredLink()` can still match by
+signals. The button is native: it needs `pod install` (bare React Native) or a
+development or production build (Expo), and renders nothing on Android and in
+Expo Go. Apps with their own paste handling can call
+`Tolinku.deferred.stamp.claim(pastedText)`.
+
 
 ### In-App Messages (React Native Component)
 
@@ -336,6 +385,8 @@ await Tolinku.destroy();
 | `claimDeferredLink(options?)` | Claim the link that led to this install: Play referrer first, device signals as the fallback |
 | `claimByToken(token, appspaceId?)` | Claim a deferred link by token |
 | `claimBySignals(options?)` | Claim a deferred link by device signals |
+| `stamp.isLikelyAvailable()` | Whether to show the Stamp Paste button (iOS 16+), without reading the clipboard |
+| `stamp.claim(pasted, options?)` | Claim the install by a pasted Stamp link |
 
 ### `<TolinkuMessages>`
 
@@ -392,6 +443,7 @@ and `trackLinkOpen` is something you invoke.
 
 | Apple's category | Triggered by | What is sent |
 |---|---|---|
+| Other Data Types | `<TolinkuStampButton>`, `Tolinku.deferred.stamp.claim` | Only after the person taps Paste: the one-time code from a Tolinku link they copied. Used once to find their click, then discarded. Not linked to an identity. |
 | Other Data Types | `Tolinku.deferred.claimBySignals` | IANA timezone, BCP-47 language with region, screen size, pixel ratio, OS version. Compared against the signals recorded at click time, then discarded. Not linked to an identity. |
 | Product Interaction | `trackLinkOpen`, `track`, and the ecommerce interaction events (`viewItem`, `addToCart`, `removeFromCart`, `viewCart`, `addToWishlist`, `share`, `rate`) | The event name and whatever properties you attach |
 | Search History | `Tolinku.ecommerce.search` | The `search_term` you pass |

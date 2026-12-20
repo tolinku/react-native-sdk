@@ -4,6 +4,7 @@ import type { DeferredLink, ClaimBySignalsOptions } from './types';
 import { debugWarn } from './debug';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getInstallReferrerToken, type ReferrerProvider } from './install-referrer';
+import { Stamp } from './stamp';
 
 /**
  * Marks that a deferred claim already ran on this install.
@@ -16,7 +17,15 @@ import { getInstallReferrerToken, type ReferrerProvider } from './install-referr
 const CLAIMED_KEY = 'tolinku_deferred_claimed';
 
 export class Deferred {
-  constructor(private client: HttpClient) {}
+  /** Exact matching on iPhone through Apple's Paste button. See `Stamp`. */
+  readonly stamp: Stamp;
+
+  constructor(private client: HttpClient) {
+    this.stamp = new Stamp(client, {
+      alreadyAttempted: () => this.alreadyAttempted(),
+      rememberAttempt: () => this.rememberAttempt(),
+    });
+  }
 
   /**
    * Claim a deferred deep link by referrer token (from Play Store referrer or clipboard).

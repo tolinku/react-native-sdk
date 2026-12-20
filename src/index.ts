@@ -2,6 +2,10 @@ export { Tolinku } from './Tolinku';
 export { TolinkuError } from './client';
 export { TolinkuMessages } from './messages/MessageProvider';
 export { isSafeUrl } from './validation';
+export { TolinkuStampButton } from './StampButton';
+export type { StampResult, TolinkuStampButtonProps } from './StampButton';
+export { Stamp, stampCodeIn } from './stamp';
+export type { StampClaimOptions } from './stamp';
 
 // Re-export all types
 export type {

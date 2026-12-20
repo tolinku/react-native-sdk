@@ -4,6 +4,19 @@
 
 ### Added
 
+- Tolinku Stamp, exact deferred deep linking on iPhone (iOS 16 and later).
+  When someone taps a store button on a Tolinku page with Stamp on, the tap
+  copies a link with a one-time code. After the install, show
+  `<TolinkuStampButton onResult={...} />`: it is Apple's Paste button, so
+  tapping it shows no "Allow Paste?" alert, and it claims the install exactly
+  by the code. `Tolinku.deferred.stamp.isLikelyAvailable()` says whether to
+  show it, without reading the clipboard, and `Tolinku.deferred.stamp.claim()`
+  does the claim for apps with their own paste handling. A match is remembered
+  like any deferred claim; a miss is not, so `claimDeferredLink()` can still
+  fall back to device signals. The button is the package's first iOS native
+  code (`ios/`, linked by `pod install` or an Expo development build); it
+  renders nothing on Android and in Expo Go. Needs the Stamp switch on in the
+  Appspace's settings (Standard and up, and the trial).
 - The SDK checks in with Tolinku once `init` (or `configure`) succeeds, and in
   a debug build (`__DEV__`) logs one line saying whether the key works:
   `Tolinku ready: Appspace "Pantry" (publishable key)`, the server's reason
