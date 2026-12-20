@@ -21,15 +21,13 @@ import type { HttpClient } from '../src/client';
 
 function mockClient(): HttpClient {
   return {
-    postPublic: jest.fn().mockResolvedValue({ deep_link_path: '/p/42', appspace_id: 'app-1' }),
-    getPublic: jest.fn().mockResolvedValue({}),
-    post: jest.fn(),
-    get: jest.fn(),
+    post: jest.fn().mockResolvedValue({ deep_link_path: '/p/42', appspace_id: 'app-1' }),
+    get: jest.fn().mockResolvedValue({}),
   } as unknown as HttpClient;
 }
 
 const bodyOf = (client: HttpClient) =>
-  (client.postPublic as jest.Mock).mock.calls[0][1];
+  (client.post as jest.Mock).mock.calls[0][1];
 
 describe('Deferred.claimBySignals', () => {
   let client: HttpClient;
@@ -118,7 +116,7 @@ describe('Deferred.claimBySignals', () => {
 
     it('stays quiet on 404, which only means nothing was waiting', async () => {
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-      (client.postPublic as jest.Mock).mockRejectedValue(
+      (client.post as jest.Mock).mockRejectedValue(
         Object.assign(new Error('Not found'), { statusCode: 404 }),
       );
 
@@ -131,7 +129,7 @@ describe('Deferred.claimBySignals', () => {
 
     it('names appspaceId as the likely cause on 403', async () => {
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-      (client.postPublic as jest.Mock).mockRejectedValue(
+      (client.post as jest.Mock).mockRejectedValue(
         Object.assign(new Error('Unknown appspace_id'), { statusCode: 403 }),
       );
 
@@ -145,11 +143,41 @@ describe('Deferred.claimBySignals', () => {
       warn.mockRestore();
     });
 
-    it('rejects a blank appspaceId before making a request', async () => {
-      await expect(
-        deferred.claimBySignals({ appspaceId: '   ' }),
-      ).rejects.toThrow(/appspaceId/);
-      expect(client.postPublic).not.toHaveBeenCalled();
+    it('treats a blank appspaceId as not given, since the key is enough', async () => {
+      // An unset environment variable arrives as ''. It used to throw; the key
+      // now names the Appspace, so the claim goes ahead without appspace_id.
+      await deferred.claimBySignals({ appspaceId: '   ' });
+      expect(client.post).toHaveBeenCalledTimes(1);
+      expect(bodyOf(client)).not.toHaveProperty('appspace_id');
+    });
+  });
+
+  describe('without an Appspace ID', () => {
+    it('omits appspace_id when none is given', async () => {
+      const link = await deferred.claimBySignals();
+      expect(link!.deep_link_path).toBe('/p/42');
+      expect(bodyOf(client)).not.toHaveProperty('appspace_id');
+      expect(bodyOf(client)).toHaveProperty('timezone');
+    });
+
+    it('still sends appspace_id when one is given', async () => {
+      await deferred.claimBySignals({ appspaceId: 'app-1' });
+      expect(bodyOf(client).appspace_id).toBe('app-1');
+    });
+
+    it('goes through the authenticated client, so X-API-Key is sent', async () => {
+      await deferred.claimBySignals();
+      expect(client.post).toHaveBeenCalledWith('/v1/api/deferred/claim-by-signals', expect.any(Object));
+    });
+
+    it('claimByToken omits appspace_id when none is given', async () => {
+      await deferred.claimByToken('tok123');
+      expect(client.get).toHaveBeenCalledWith('/v1/api/deferred/claim', { token: 'tok123' });
+    });
+
+    it('claimByToken sends appspace_id when given', async () => {
+      await deferred.claimByToken('tok123', 'app-1');
+      expect(client.get).toHaveBeenCalledWith('/v1/api/deferred/claim', { token: 'tok123', appspace_id: 'app-1' });
     });
   });
 });

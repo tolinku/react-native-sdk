@@ -24,8 +24,8 @@ import { Deferred } from '../src/deferred';
  */
 describe('claimDeferredLink runs once per install', () => {
   const makeClient = (result: unknown) => ({
-    getPublic: jest.fn(async () => result),
-    postPublic: jest.fn(async () => result),
+    get: jest.fn(async () => result),
+    post: jest.fn(async () => result),
   }) as any;
 
   beforeEach(() => { for (const k of Object.keys(store)) delete store[k]; });
@@ -34,7 +34,7 @@ describe('claimDeferredLink runs once per install', () => {
     const client = makeClient({ deep_link_path: '/topup', appspace_id: 'a1' });
     const link = await new Deferred(client).claimDeferredLink({ appspaceId: 'a1' });
     expect(link).toEqual({ deep_link_path: '/topup', appspace_id: 'a1' });
-    expect(client.postPublic).toHaveBeenCalledTimes(1);
+    expect(client.post).toHaveBeenCalledTimes(1);
   });
 
   it('makes no request on a second call', async () => {
@@ -44,12 +44,12 @@ describe('claimDeferredLink runs once per install', () => {
     const second = makeClient({ deep_link_path: '/other', appspace_id: 'a1' });
     const link = await new Deferred(second).claimDeferredLink({ appspaceId: 'a1' });
     expect(link).toBeNull();
-    expect(second.postPublic).not.toHaveBeenCalled();
+    expect(second.post).not.toHaveBeenCalled();
   });
 
   it('retries after a dropped request rather than spending the one attempt', async () => {
     // A transport error is not an answer: the server never said "nothing here".
-    const failing = { postPublic: jest.fn(async () => { throw new Error('offline'); }) } as any;
+    const failing = { post: jest.fn(async () => { throw new Error('offline'); }) } as any;
     expect(await new Deferred(failing).claimDeferredLink({ appspaceId: 'a1' })).toBeNull();
 
     const recovered = makeClient({ deep_link_path: '/topup', appspace_id: 'a1' });
@@ -59,13 +59,13 @@ describe('claimDeferredLink runs once per install', () => {
 
   it('remembers a 404, which is a real answer', async () => {
     const notFound = {
-      postPublic: jest.fn(async () => { throw Object.assign(new Error('nf'), { statusCode: 404 }); }),
+      post: jest.fn(async () => { throw Object.assign(new Error('nf'), { statusCode: 404 }); }),
     } as any;
     expect(await new Deferred(notFound).claimDeferredLink({ appspaceId: 'a1' })).toBeNull();
 
     const after = makeClient({ deep_link_path: '/x', appspace_id: 'a1' });
     await new Deferred(after).claimDeferredLink({ appspaceId: 'a1' });
-    expect(after.postPublic).not.toHaveBeenCalled();
+    expect(after.post).not.toHaveBeenCalled();
   });
 
   it('force bypasses the guard', async () => {

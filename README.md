@@ -36,7 +36,7 @@ yarn add @tolinku/react-native-sdk @react-native-async-storage/async-storage
 
 ### Expo
 
-This SDK is compatible with [Expo](https://expo.dev). No custom native modules are required.
+This SDK is compatible with [Expo](https://expo.dev). Everything but Tolinku Stamp's Paste button is JavaScript; that button needs a development or production build, and simply doesn't render in Expo Go.
 
 ```bash
 npx expo install @tolinku/react-native-sdk @react-native-async-storage/async-storage
@@ -57,7 +57,8 @@ cd ios && pod install
 ```typescript
 import { Tolinku } from '@tolinku/react-native-sdk';
 
-// Initialize the SDK (typically at app startup)
+// Initialize the SDK (typically at app startup). The key is all it needs,
+// deferred deep links included: no Appspace ID.
 Tolinku.init({ apiKey: 'tolk_pub_your_api_key' });
 
 // Identify a user
@@ -66,6 +67,13 @@ Tolinku.setUserId('user_123');
 // Track a custom event
 await Tolinku.track('purchase', { plan: 'growth' });
 ```
+
+In debug builds (`__DEV__`) the SDK logs one line saying whether the key works,
+for example `Tolinku ready: Appspace "Pantry" (publishable key)`, or what is
+wrong with it. To get it, the SDK checks in with Tolinku once after `init`: on
+every launch in a debug build, and once per app version in a release build,
+where it logs nothing. It never blocks startup and is never billed. Turn it off
+with `sendHello: false`.
 
 ## Set it up with your AI tool
 
@@ -191,9 +199,7 @@ if (link) {
 
 // Claim by device signal matching. Timezone, language, screen size, pixel ratio and
 // OS version are detected for you.
-const link = await Tolinku.deferred.claimBySignals({
-  appspaceId: '64f0a1b2c3d4e5f60718',
-});
+const link = await Tolinku.deferred.claimBySignals();
 ```
 
 On Android the Play Install Referrer is the deterministic mechanism: a Tolinku
@@ -206,9 +212,7 @@ Prefer `claimDeferredLink()` over choosing a mechanism yourself:
 
 ```ts
 // Referrer first, device signals as the fallback.
-const link = await Tolinku.deferred.claimDeferredLink({
-  appspaceId: '64f0a1b2c3d4e5f60718',
-});
+const link = await Tolinku.deferred.claimDeferredLink();
 if (link) routeTo(link.deep_link_path);
 ```
 
@@ -220,8 +224,59 @@ install. Autolinking is per-platform, so an iOS-only app never builds it. In
 Expo Go the native module is absent and Android falls back to signal matching;
 a development build gets the referrer.
 
-`appspaceId` is your Appspace ID, not your subdomain or slug. Copy it from the dashboard
-under **Integrate** or **Settings**. It looks like `64f0a1b2c3d4e5f60718`.
+No Appspace ID is needed: claims are sent with your API key, and Tolinku takes
+the key's Appspace. Code that still passes `appspaceId` keeps working, as long
+as it is the Appspace ID of that key (not your subdomain or slug; it looks like
+`64f0a1b2c3d4e5f60718`). An ID from a different Appspace is refused.
+
+#### Tolinku Stamp: exact matching on iPhone (iOS 16 and later)
+
+Signal matching is a best guess. With Stamp switched on for your Appspace
+(Standard and up, and the trial), a tap on a store button on a Tolinku page also
+copies a link with a one-time code. After the install, show Apple's Paste
+button: one tap claims the install exactly, and iOS shows no "Allow Paste?" alert
+because the person chose to paste. Exact when the person taps through, best
+guess otherwise.
+
+```tsx
+import { Tolinku, TolinkuStampButton } from '@tolinku/react-native-sdk';
+
+function Welcome() {
+  const [showPaste, setShowPaste] = useState(false);
+
+  const fallBack = async () => {
+    const link = await Tolinku.deferred.claimDeferredLink();
+    if (link) navigateTo(link.deep_link_path);
+  };
+
+  useEffect(() => {
+    Tolinku.deferred.stamp.isLikelyAvailable().then((yes) => {
+      setShowPaste(yes);
+      if (!yes) fallBack();
+    });
+  }, []);
+
+  if (!showPaste) return null;
+  return (
+    <View>
+      <Text>Continue where you left off</Text>
+      <TolinkuStampButton
+        onResult={(r) => ('link' in r && r.link ? navigateTo(r.link.deep_link_path) : fallBack())}
+      />
+      <Button title="Skip" onPress={fallBack} />
+    </View>
+  );
+}
+```
+
+`isLikelyAvailable()` only asks iOS whether the clipboard holds something like a
+link, which doesn't notify the person; nothing reads the clipboard until they tap
+Paste, and the SDK then removes its own link. A match is remembered like any
+deferred claim; a miss isn't, so `claimDeferredLink()` can still match by
+signals. The button is native: it needs `pod install` (bare React Native) or a
+development or production build (Expo), and renders nothing on Android and in
+Expo Go. Apps with their own paste handling can call
+`Tolinku.deferred.stamp.claim(pastedText)`.
 
 
 ### In-App Messages (React Native Component)
@@ -269,6 +324,7 @@ Tolinku.init({
   baseUrl: 'https://api.tolinku.com',  // Optional. API base URL.
   debug: false,                         // Optional. Enable debug logging.
   timeout: 30000,                       // Optional. Request timeout in ms.
+  sendHello: true,                      // Optional. Check in once after init; set false to turn it off.
 });
 
 // Set user identity at any time
@@ -326,8 +382,11 @@ await Tolinku.destroy();
 
 | Method | Description |
 |--------|-------------|
-| `claimByToken(token)` | Claim a deferred link by token |
-| `claimBySignals(options)` | Claim a deferred link by device signals |
+| `claimDeferredLink(options?)` | Claim the link that led to this install: Play referrer first, device signals as the fallback |
+| `claimByToken(token, appspaceId?)` | Claim a deferred link by token |
+| `claimBySignals(options?)` | Claim a deferred link by device signals |
+| `stamp.isLikelyAvailable()` | Whether to show the Stamp Paste button (iOS 16+), without reading the clipboard |
+| `stamp.claim(pasted, options?)` | Claim the install by a pasted Stamp link |
 
 ### `<TolinkuMessages>`
 
@@ -373,12 +432,18 @@ inside Tolinku and discards them. You do not need an ATT prompt on our account.
 
 Apple's privacy label and Google's Data Safety form both ask you to describe
 your dependencies. This is the table to fill them from. It covers the whole
-surface, which is almost certainly more than your integration uses. Nothing is
-sent on your behalf: `Tolinku.links.resolve` makes no analytics call, and
-`trackLinkOpen` is something you invoke.
+surface, which is almost certainly more than your integration uses. The only
+request the SDK makes by itself is the check-in after `init` (the SDK's name
+and version and your API key, plus the IP address and User-Agent every request
+carries; nothing else about the person or the device), which `sendHello: false`
+turns off. Without expo-application or react-native-device-info installed, a
+release build checks in once per install and SDK update rather than once per
+app update. `Tolinku.links.resolve` makes no analytics call,
+and `trackLinkOpen` is something you invoke.
 
 | Apple's category | Triggered by | What is sent |
 |---|---|---|
+| Other Data Types | `<TolinkuStampButton>`, `Tolinku.deferred.stamp.claim` | Only after the person taps Paste: the one-time code from a Tolinku link they copied. Used once to find their click, then discarded. Not linked to an identity. |
 | Other Data Types | `Tolinku.deferred.claimBySignals` | IANA timezone, BCP-47 language with region, screen size, pixel ratio, OS version. Compared against the signals recorded at click time, then discarded. Not linked to an identity. |
 | Product Interaction | `trackLinkOpen`, `track`, and the ecommerce interaction events (`viewItem`, `addToCart`, `removeFromCart`, `viewCart`, `addToWishlist`, `share`, `rate`) | The event name and whatever properties you attach |
 | Search History | `Tolinku.ecommerce.search` | The `search_term` you pass |
